@@ -1,0 +1,6 @@
+// expect: is mut int, so it needs a variable of exactly that type, but this is i32
+fn bump(mut n: int) { n += 1 }
+fn main() {
+    x: i32 = 1
+    bump(mut x)
+}

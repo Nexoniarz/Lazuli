@@ -1,0 +1,5 @@
+// expect: write the name first:  count: i32 = ...
+fn main() {
+    i32 count = 5
+    print(count)
+}

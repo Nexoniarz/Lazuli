@@ -1,0 +1,8 @@
+// expect: write the name first:  hp: int
+struct Player {
+    int hp
+}
+
+fn main() {
+    print(Player(3))
+}

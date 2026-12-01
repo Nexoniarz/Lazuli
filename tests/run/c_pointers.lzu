@@ -1,0 +1,22 @@
+import "string.h"
+
+struct Point {
+    x: int
+    y: int
+}
+
+fn main() {
+    p := Point(
+        x: 1,
+        y: 2,
+    )
+    print(p)
+    c := "lazuli".ptr
+    print(c[1], strlen("lazuli"))
+    q := ptr(4096)
+    print(int(q), int(ptr(0)) == 0, q != null)
+    a := [10, 20, 30]
+    address := int(a.ptr)
+    second: ptr[int] = ptr(address + 8)
+    print(second.value)
+}

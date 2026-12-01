@@ -1,0 +1,28 @@
+struct Node {
+    value: int
+    next: ptr[Node]
+}
+
+struct Box {
+    size: int
+}
+
+fn main() {
+    last := new(Node(value: 2, next: null))
+    first := Node(value: 1, next: last)
+    p := addr(first)                // Node has a field called value: p.value is that field
+    print(p.value, p.next.value)
+    p.value = 10
+    print(first.value)
+    b := Box(3)
+    q := addr(b)
+    print(deref(q), q.size)        // the whole Box: deref(q); .name on a pointer to a struct is a field
+    deref(q) = Box(7)
+    print(b)
+    n := 5
+    pn := addr(n)
+    pn.value += 1                   // a ptr[int] has no fields: .value is the number, like deref(pn)
+    deref(pn) *= 2
+    print(n, deref(pn))
+    free(last)
+}

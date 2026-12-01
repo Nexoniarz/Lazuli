@@ -1,0 +1,111 @@
+// What differs between the systems the compiler itself runs on: how a command line is quoted and run,
+// where temporary files go, making and removing files. This one is for Linux and macOS (name_windows.lzu has
+// the Windows one).
+import "stdlib.h"
+import "unistd.h"
+import "sys/time.h"
+import "clang-c/Index.h"
+
+// libclang's description of a file that isn't on disk: its Length is C's `unsigned long`, which is 64 bits here
+fn unsavedFile(name: str, contents: str) -> CXUnsavedFile {
+    return CXUnsavedFile(Filename: name.ptr, Contents: contents.ptr, Length: u64(contents.len))
+}
+
+fn quote(a: str) -> str {
+    return "'" + a.replace("'", "'\\''") + "'"
+}
+
+// run a command line through the shell; its exit code
+fn run(cmd: str) -> int {
+    return shell(cmd)
+}
+
+fn nullDevice() -> str {
+    return "/dev/null"
+}
+
+// the folder for temporary files
+fn tempDir() -> str {
+    t := getenv("TMPDIR")
+    if t.len > 0 {
+        if t.ends_with("/") {
+            return t.sub(0, t.len - 1)
+        }
+        return t
+    }
+    return "/tmp"
+}
+
+fn pathSeparator() -> str {
+    return ":"
+}
+
+// is this stream (0 in, 1 out, 2 errors) a terminal a person is looking at, not a pipe or a file?
+fn isTerminal(fd: int) -> bool {
+    return isatty(i32(fd)) == 1
+}
+
+// milliseconds, for saying how long a build took (gettimeofday: plain C every bootstrap seed can read)
+fn millis() -> int {
+    tv: timeval
+    gettimeofday(addr(tv), null)
+    return int(tv.tv_sec) * 1000 + int(tv.tv_usec) / 1000
+}
+
+fn pid() -> int {
+    return int(getpid())
+}
+
+// the folder the compiler was started in
+fn cwd() -> str {
+    return getenv("PWD")
+}
+
+// where files that are made once and kept go
+fn cacheDir() -> str {
+    x := getenv("XDG_CACHE_HOME")
+    if x.len > 0 {
+        return x + "/lazuli"
+    }
+    h := getenv("HOME")
+    if h.len > 0 {
+        return h + "/.cache/lazuli"
+    }
+    return tempDir() + "/lazuli-cache"
+}
+
+// the editor protocol is bytes, not text lines
+fn binaryStdio() {
+}
+
+fn makeDirs(path: str) {
+    shell("mkdir -p " + quote(path))
+}
+
+fn remove(path: str) {
+    delete_file(path)
+}
+
+fn removeTree(path: str) {
+    shell("rm -rf " + quote(path))
+}
+
+// move a file over another
+fn move(from: str, to: str) {
+    shell("mv " + quote(from) + " " + quote(to))
+}
+
+// the files under dir (and its folders) whose names end with ext, like ".lzu"
+fn listFiles(dir: str, ext: str) -> []str {
+    tmp := tempDir() + "/lazuli_files_" + str(pid()) + ".txt"
+    run("find " + quote(dir) + " -type f -name " + quote("*" + ext) + " > " + quote(tmp) + " 2> " + nullDevice())
+    text := read_file(tmp) or ""
+    remove(tmp)
+    out: []str
+    for line in text.replace("\r", "").split("\n") {
+        if line.ends_with(ext) {
+            out.push(line)
+        }
+    }
+    return out
+}

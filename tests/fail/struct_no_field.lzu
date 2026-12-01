@@ -1,0 +1,9 @@
+// expect: the struct P has no field 'y'
+// expect: help: it has: x
+struct P {
+    x: int
+}
+fn main() {
+    p := P(1)
+    print(p.y)
+}

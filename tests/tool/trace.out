@@ -1,0 +1,4 @@
+trace.lzu:6: runtime error: index 3 is out of range (the length is 2)
+  in Enemy.next (trace.lzu:6)
+  in step (trace.lzu:10)
+  in main (trace.lzu:15)

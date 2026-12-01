@@ -1,0 +1,318 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Lazuli",
+  "scopeName": "source.lazuli",
+  "fileTypes": [
+    "lzu"
+  ],
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#imports"
+    },
+    {
+      "include": "#struct"
+    },
+    {
+      "include": "#function"
+    },
+    {
+      "include": "#statements"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.lazuli",
+          "match": "//.*$"
+        },
+        {
+          "name": "comment.block.lazuli",
+          "begin": "/\\*",
+          "end": "\\*/"
+        }
+      ]
+    },
+    "imports": {
+      "patterns": [
+        {
+          "match": "^\\s*(import)\\s+(\"[^\"]*\")",
+          "captures": {
+            "1": {
+              "name": "keyword.control.import.lazuli"
+            },
+            "2": {
+              "name": "string.quoted.double.include.lazuli"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(import)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.import.lazuli"
+            },
+            "2": {
+              "name": "entity.name.namespace.lazuli"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(link)\\s+(\"[^\"]*\")",
+          "captures": {
+            "1": {
+              "name": "keyword.control.import.lazuli"
+            },
+            "2": {
+              "name": "string.quoted.double.lazuli"
+            }
+          }
+        }
+      ]
+    },
+    "struct": {
+      "match": "\\b(struct|enum|interface)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "captures": {
+        "1": {
+          "name": "storage.type.struct.lazuli"
+        },
+        "2": {
+          "name": "entity.name.type.struct.lazuli"
+        }
+      }
+    },
+    "function": {
+      "match": "\\b(fn)\\s+(?:([A-Za-z_][A-Za-z0-9_]*)(\\.))?([A-Za-z_][A-Za-z0-9_]*)",
+      "captures": {
+        "1": {
+          "name": "storage.type.function.lazuli"
+        },
+        "2": {
+          "name": "entity.name.type.lazuli"
+        },
+        "3": {
+          "name": "punctuation.accessor.lazuli"
+        },
+        "4": {
+          "name": "entity.name.function.lazuli"
+        }
+      }
+    },
+    "statements": {
+      "patterns": [
+        {
+          "name": "keyword.other.test.lazuli",
+          "match": "\\btest(?=\\s*\")"
+        },
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#longstrings"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#chars"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "name": "keyword.control.lazuli",
+          "match": "\\b(if|else|while|for|in|break|continue|return|defer|or|try|match)\\b"
+        },
+        {
+          "name": "storage.type.function.lazuli",
+          "match": "\\bfn\\b"
+        },
+        {
+          "name": "storage.type.struct.lazuli",
+          "match": "\\b(struct|enum|const)\\b"
+        },
+        {
+          "name": "storage.modifier.lazuli",
+          "match": "\\b(export|mut)\\b"
+        },
+        {
+          "name": "constant.language.lazuli",
+          "match": "\\b(true|false|null)\\b"
+        },
+        {
+          "name": "variable.language.self.lazuli",
+          "match": "\\bself\\b"
+        },
+        {
+          "name": "storage.modifier.attribute.lazuli",
+          "match": "@cpu\\b"
+        },
+        {
+          "name": "storage.type.primitive.lazuli",
+          "match": "\\b(int|float|bool|char|str|ptr|map|i8|i16|i32|i64|u8|u16|u32|u64|f32|f64|(?:[iuf](?:8|16|32|64)|bool)x(?:2|4|8|16|32|64))\\b"
+        },
+        {
+          "match": "\\b(print|input|read_file|write_file|file_exists|delete_file|shell|exit|addr|new|free|error|min|max|abs|clamp|assert|atomic_add|atomic_sub|atomic_load|atomic_store|atomic_swap|atomic_cas|select|concat|fma|muladd|cpu_has|asm|deref|f32_bits|f32_from_bits|f64_bits|f64_from_bits|f16_to_f32|f32_to_f16|bf16_to_f32|f32_to_bf16)\\s*(?=\\()",
+          "captures": {
+            "1": {
+              "name": "support.function.builtin.lazuli"
+            }
+          }
+        },
+        {
+          "match": "(?<=\\.)(len|ptr|value)\\b(?!\\s*\\()",
+          "captures": {
+            "1": {
+              "name": "variable.other.property.lazuli"
+            }
+          }
+        },
+        {
+          "match": "\\b([A-Z][A-Za-z0-9_]*)\\s*(?=\\()",
+          "captures": {
+            "1": {
+              "name": "entity.name.type.lazuli"
+            }
+          }
+        },
+        {
+          "match": "\\b([a-z_][A-Za-z0-9_]*)\\s*(?=\\()",
+          "captures": {
+            "1": {
+              "name": "entity.name.function.call.lazuli"
+            }
+          }
+        },
+        {
+          "name": "entity.name.type.lazuli",
+          "match": "\\b[A-Z][A-Za-z0-9_]*\\b"
+        },
+        {
+          "name": "keyword.operator.assignment.lazuli",
+          "match": ":=|\\+=|-=|\\*=|/=|%=|(?<![=!<>])=(?!=)"
+        },
+        {
+          "name": "keyword.operator.comparison.lazuli",
+          "match": "==|!=|<=|>=|<|>"
+        },
+        {
+          "name": "keyword.operator.logical.lazuli",
+          "match": "&&|\\|\\||!"
+        },
+        {
+          "name": "keyword.operator.arrow.lazuli",
+          "match": "->"
+        },
+        {
+          "name": "keyword.operator.range.lazuli",
+          "match": "\\.\\."
+        },
+        {
+          "name": "keyword.operator.arithmetic.lazuli",
+          "match": "<<|>>|[-+*/%&|^~]"
+        },
+        {
+          "name": "variable.other.lazuli",
+          "match": "\\b[a-z_][A-Za-z0-9_]*\\b"
+        }
+      ]
+    },
+    "strings": {
+      "name": "string.quoted.double.lazuli",
+      "begin": "\"",
+      "end": "\"|$",
+      "patterns": [
+        {
+          "include": "#interpolation"
+        },
+        {
+          "name": "constant.character.escape.lazuli",
+          "match": "\\\\[ntr0\\\\\"']"
+        },
+        {
+          "name": "invalid.illegal.escape.lazuli",
+          "match": "\\\\."
+        }
+      ]
+    },
+    "chars": {
+      "name": "string.quoted.single.lazuli",
+      "begin": "'",
+      "end": "'|$",
+      "patterns": [
+        {
+          "name": "constant.character.escape.lazuli",
+          "match": "\\\\[ntr0\\\\\"']"
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.hex.lazuli",
+          "match": "\\b0[xX][0-9A-Fa-f_]+\\b"
+        },
+        {
+          "name": "constant.numeric.float.lazuli",
+          "match": "\\b\\d[\\d_]*(\\.\\d[\\d_]*([eE][+-]?\\d+)?|[eE][+-]?\\d+)\\b"
+        },
+        {
+          "name": "constant.numeric.integer.lazuli",
+          "match": "\\b\\d[\\d_]*\\b"
+        }
+      ]
+    },
+    "longstrings": {
+      "name": "string.quoted.triple.lazuli",
+      "begin": "\"\"\"",
+      "end": "\"\"\"",
+      "patterns": [
+        {
+          "include": "#interpolation"
+        },
+        {
+          "name": "constant.character.escape.lazuli",
+          "match": "\\\\[ntr0\\\\\"']"
+        }
+      ]
+    },
+    "interpolation": {
+      "name": "meta.embedded.line.lazuli",
+      "begin": "\\\\\\(",
+      "end": "\\)",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.embedded.begin.lazuli"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.embedded.end.lazuli"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#interpolation-parens"
+        },
+        {
+          "include": "$self"
+        }
+      ]
+    },
+    "interpolation-parens": {
+      "begin": "\\(",
+      "end": "\\)",
+      "patterns": [
+        {
+          "include": "#interpolation-parens"
+        },
+        {
+          "include": "$self"
+        }
+      ]
+    }
+  }
+}

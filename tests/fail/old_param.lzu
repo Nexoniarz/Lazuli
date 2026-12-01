@@ -1,0 +1,8 @@
+// expect: write the name first:  b: int
+fn add(a: int, int b) -> int {
+    return a + b
+}
+
+fn main() {
+    print(add(1, 2))
+}

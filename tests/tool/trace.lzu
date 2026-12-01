@@ -1,0 +1,16 @@
+struct Enemy {
+    path: []int
+}
+
+fn Enemy.next(i: int) -> int {
+    return self.path[i]
+}
+
+fn step(e: Enemy) -> int {
+    return e.next(3)
+}
+
+fn main() {
+    e := Enemy(path: [1, 2])
+    print(step(e))
+}

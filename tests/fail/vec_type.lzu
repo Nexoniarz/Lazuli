@@ -1,0 +1,5 @@
+// expect: f32x8(x) puts x in every lane
+fn main() {
+    v: f32x8 = 1.0
+    print(v)
+}

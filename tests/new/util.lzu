@@ -1,0 +1,4 @@
+// for tests/new/modules_by_file.lzu: the top-level util.lzu
+fn who() -> str {
+    return "util"
+}

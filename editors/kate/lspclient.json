@@ -1,0 +1,9 @@
+{
+    "servers": {
+        "lazuli": {
+            "command": ["lazuli", "lsp"],
+            "url": "https://github.com/Nexoniarz/Lazuli",
+            "highlightingModeRegex": "^Lazuli$"
+        }
+    }
+}

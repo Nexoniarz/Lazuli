@@ -1,0 +1,13 @@
+// expect: argument 'b' must be ptr[Body], but this is Body
+struct Body {
+    x: float
+}
+fn push(b: ptr[Body]) {
+    b.x += 1.0
+}
+fn make() -> Body {
+    return Body(x: 1.0)
+}
+fn main() {
+    push(make())
+}

@@ -1,0 +1,5 @@
+// expect: cuts off the fraction
+fn main() {
+    f: float = 2.5
+    n: int = f
+}

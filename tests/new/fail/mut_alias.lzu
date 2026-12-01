@@ -1,0 +1,6 @@
+// expect: 'a' is given as mut to join, so it can't be used by another argument
+fn join(mut a: []int, b: []int) { a.push(b.len) }
+fn main() {
+    a := [1]
+    join(mut a, a)
+}

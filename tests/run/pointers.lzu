@@ -1,0 +1,25 @@
+fn double(p: ptr[int]) {
+    p.value = p.value * 2
+}
+
+fn swap(a: ptr[int], b: ptr[int]) {
+    t := a.value
+    a.value = b.value
+    b.value = t
+}
+
+fn main() {
+    x := 21
+    double(addr(x))
+    print(x)
+    a := 1
+    b := 2
+    swap(addr(a), addr(b))
+    print(a, b)
+    p := addr(a)
+    pp := addr(p)
+    pp.value.value = 99
+    print(a)
+    none: ptr[int] = null
+    print(none == null, p != null, none)
+}

@@ -1,0 +1,115 @@
+name: CI
+
+# The compiler is written in Lazuli. It is built from bootstrap/<system>.ll, its own LLVM IR (see bootstrap/README.md),
+# then from itself, and tested. For now there is only a seed for Linux x86-64 (see bootstrap/README.md); programs for
+# Windows and ARM64 are still built and tested from there (the cross job).
+# A tag v* also makes the release: every package below is attached to it.
+
+on:
+  push:
+    branches: [main, "ci/**"]
+    tags: ["v*"]
+  pull_request:
+
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, arch: x64 }
+    name: linux-${{ matrix.arch }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install clang 21, libclang, tools
+        run: |
+          wget -q https://apt.llvm.org/llvm.sh
+          sudo bash llvm.sh 21
+          sudo apt-get install -y libclang-21-dev pkg-config valgrind
+          echo "/usr/lib/llvm-21/bin" >> $GITHUB_PATH
+      - name: Build the compiler (seed, then itself, and the two must agree)
+        run: |
+          export LAZULI_LIBCLANG="-L/usr/lib/llvm-21/lib -lclang-21"
+          bootstrap/build.sh
+          build/lazuli version
+      - name: Tests (programs, refusals, -g, a shared library, the language server)
+        run: tests/run.sh
+      - name: Tests under valgrind
+        if: matrix.arch == 'x64'
+        run: MEMCHECK=1 tests/run.sh
+      - name: Package
+        run: |
+          mkdir -p dist/lazuli && cp build/lazuli README.md LICENSE dist/lazuli/ && cp -r runtime examples dist/lazuli/
+          tar -czf lazuli-linux-${{ matrix.arch }}.tar.gz -C dist lazuli
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lazuli-linux-${{ matrix.arch }}
+          path: lazuli-linux-${{ matrix.arch }}.tar.gz
+
+  cross:
+    name: programs for ${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [windows, arm64]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install clang 21, libclang, cross compilers and emulators
+        run: |
+          wget -q https://apt.llvm.org/llvm.sh
+          sudo bash llvm.sh 21
+          sudo apt-get install -y libclang-21-dev pkg-config gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 wine64 gcc-aarch64-linux-gnu g++-aarch64-linux-gnu qemu-user libc6-arm64-cross
+          echo "/usr/lib/llvm-21/bin" >> $GITHUB_PATH
+      - name: Build the compiler
+        run: |
+          export LAZULI_LIBCLANG="-L/usr/lib/llvm-21/lib -lclang-21"
+          bootstrap/build.sh
+      - name: Run every test on the other system
+        run: |
+          if [ "${{ matrix.target }}" = windows ]; then
+            LAZULI_CC=x86_64-w64-mingw32-gcc tests/cross.sh windows
+          else
+            LAZULI_CC=aarch64-linux-gnu-gcc QEMU_LD_PREFIX=/usr/aarch64-linux-gnu tests/cross.sh arm64
+          fi
+
+  vscode:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: editors/vscode
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+      - name: Grammar test
+        run: npm test
+      - name: Package
+        run: npx vsce package --out lazuli-lang.vsix
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lazuli-vscode
+          path: editors/vscode/lazuli-lang.vsix
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, cross, vscode]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Attach the packages to the release (made if it isn't there yet)
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Lazuli ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            dist/lazuli-linux-x64.tar.gz
+            dist/lazuli-lang.vsix

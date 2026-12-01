@@ -1,0 +1,4 @@
+// expect: an empty [:] needs a type, like: m: map[str]int
+fn main() {
+    m := [:]
+}

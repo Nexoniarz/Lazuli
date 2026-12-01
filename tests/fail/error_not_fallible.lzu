@@ -1,0 +1,10 @@
+// expect: 'check' can't fail, so it can't return an error
+// expect: help: make it fallible: -> !
+fn check(n: int) {
+    if n < 0 {
+        return error("negative")
+    }
+}
+fn main() {
+    check(1)
+}

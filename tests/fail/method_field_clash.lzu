@@ -1,0 +1,9 @@
+// expect: the struct Point already has a field named 'x'
+struct Point {
+    x: int
+}
+fn Point.x() -> int {
+    return 1
+}
+fn main() {
+}

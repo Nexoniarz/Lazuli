@@ -1,0 +1,31 @@
+// Sized numbers and pointers.
+
+fn double(p: ptr[int]) {
+    p.value = p.value * 2
+}
+
+fn main() {
+    // everyday: int and float. For bytes and hardware: exact sizes.
+    small: u8 = 255
+    points: i32 = -1000
+    big := u64(0xFFFF_FFFF)
+    half: f32 = 0.5
+
+    small += 1                       // u8 wraps around, like real hardware
+    print("u8 255 + 1 =", small)
+    print("points:", points, "big:", big, "half:", half)
+
+    wide: i64 = points                // a smaller type fits into a bigger one by itself
+    print("wide:", wide)
+
+    // pointers: addr(x) gives you where x lives, p.value is what is there
+    x: int = 21
+    p := addr(x)
+    double(p)
+    print("x is now", x)
+
+    nothing: ptr[int] = null
+    if nothing == null {
+        print("nothing points nowhere")
+    }
+}

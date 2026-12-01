@@ -1,0 +1,9 @@
+// expect: Stack takes 1 type argument(s)
+struct Stack[T] {
+    items: []T
+}
+
+fn main() {
+    s: Stack[int, str]
+    print(s)
+}

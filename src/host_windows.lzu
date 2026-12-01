@@ -1,0 +1,139 @@
+// What differs between the systems the compiler itself runs on: how a command line is quoted and run,
+// where temporary files go, making and removing files. This one is for Windows (host.lzu is for Linux and macOS).
+import "stdlib.h"
+import "stdio.h"
+import "process.h"
+import "direct.h"
+import "io.h"
+import "host_win.h"
+import "clang-c/Index.h"
+
+// a Windows argument: in double quotes, with the quotes inside doubled up the way CreateProcess reads them
+// libclang's description of a file that isn't on disk: its Length is C's `unsigned long`, which is 32 bits on Windows
+fn unsavedFile(name: str, contents: str) -> CXUnsavedFile {
+    return CXUnsavedFile(Filename: name.ptr, Contents: contents.ptr, Length: u32(contents.len))
+}
+
+fn quote(a: str) -> str {
+    return "\"" + a.replace("\"", "\\\"") + "\""
+}
+
+// Paths use / inside the compiler; cmd.exe wants \
+fn native(path: str) -> str {
+    return path.replace("/", "\\")
+}
+
+// run a command line through cmd.exe; its exit code.
+// system() runs `cmd /c <line>`, and cmd drops the first and last quote of a line that starts with one: so the line
+// gets one more pair around it.
+fn run(cmd: str) -> int {
+    return shell("\"" + cmd + "\"")
+}
+
+fn nullDevice() -> str {
+    return "NUL"
+}
+
+fn tempDir() -> str {
+    for name in ["TEMP", "TMP"] {
+        t := getenv(name)
+        if t.len > 0 {
+            return t.replace("\\", "/")
+        }
+    }
+    return "."
+}
+
+fn pathSeparator() -> str {
+    return ";"
+}
+
+fn pid() -> int {
+    return int(getpid())
+}
+
+fn cwd() -> str {
+    here := _getcwd(null, 0)           // C allocates the buffer
+    if here.len == 0 {
+        return "."
+    }
+    return here.replace("\\", "/")
+}
+
+fn cacheDir() -> str {
+    x := getenv("LOCALAPPDATA")
+    if x.len > 0 {
+        return x.replace("\\", "/") + "/lazuli"
+    }
+    return tempDir() + "/lazuli-cache"
+}
+
+// milliseconds, for saying how long a build took
+fn millis() -> int {
+    return int(GetTickCount64())
+}
+
+// is this stream (0 in, 1 out, 2 errors) a console a person is looking at? Then it is also told to understand colours
+// (Windows 10 and newer; the older console just shows them as they are, and LAZULI_COLOR=never turns them off).
+fn isTerminal(fd: int) -> bool {
+    if _isatty(i32(fd)) == 0 {
+        return false
+    }
+    h := GetStdHandle(u32(4294967286 - fd))       // STD_INPUT_HANDLE is (DWORD)-10, output -11, errors -12
+    mode: u32 = 0
+    if GetConsoleMode(h, addr(mode)) != 0 {
+        SetConsoleMode(h, mode | u32(4))           // ENABLE_VIRTUAL_TERMINAL_PROCESSING
+    }
+    return true
+}
+
+// the editor protocol is bytes, not text lines: no \r\n translation on stdin and stdout
+fn binaryStdio() {
+    _setmode(0, 32768)              // _O_BINARY
+    _setmode(1, 32768)
+}
+
+fn makeDirs(path: str) {
+    p := path.replace("\\", "/")
+    at := 0
+    for part in p.split("/") {
+        if at > 0 {
+            at += 1
+        }
+        at += part.len
+        if part.len == 0 || part.ends_with(":") {
+            continue                // "" before a leading / and the drive letter
+        }
+        sofar := p.sub(0, at)
+        _mkdir(sofar)               // fails when it is there already, which is fine
+    }
+}
+
+fn remove(path: str) {
+    delete_file(path)
+}
+
+fn removeTree(path: str) {
+    shell("\"rmdir /s /q " + quote(native(path)) + " 2> NUL\"")
+}
+
+// move a file over another
+fn move(from: str, to: str) {
+    delete_file(to)
+    rename(from, to)
+}
+
+// the files under dir (and its folders) whose names end with ext, like ".lzu"
+fn listFiles(dir: str, ext: str) -> []str {
+    tmp := tempDir() + "/lazuli_files_" + str(pid()) + ".txt"
+    run("dir /s /b " + quote(dir.replace("/", "\\") + "\\*" + ext) + " > " + quote(tmp) + " 2> " + nullDevice())
+    text := read_file(tmp) or ""
+    remove(tmp)
+    out: []str
+    for line in text.replace("\r", "").split("\n") {
+        if line.ends_with(ext) {
+            out.push(line)
+        }
+    }
+    return out
+}

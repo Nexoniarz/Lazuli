@@ -1,0 +1,5 @@
+// expect: arrays, str and structs are freed by Lazuli
+fn main() {
+    x := 5
+    free(x)
+}

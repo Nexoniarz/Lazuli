@@ -1,0 +1,30 @@
+// C unions (SDL_Event-style) and #defines that are expressions, strings or casts
+import "cunion.h"
+import "stdlib.h"
+link "cunion.c"
+
+fn main() {
+    print(EV_MOTION, EV_KEY, FLAG_BIG, FLAGS_BOTH, HALF, GREETING, LONG_NAME)
+    flags: u64 = FLAG_BIG | FLAG_GL
+    small: u32 = EV_KEY
+    print(flags, small)
+
+    e: Event
+    if poll_event(addr(e)) != 0 && e.type == EV_MOTION {
+        print("motion", e.motion.x, e.motion.y)
+    }
+    k := Event(key: Key(type: EV_KEY, key: 32))
+    print(k.type == EV_KEY, k.key.key)
+    queue: []Event
+    queue.push(e)
+    queue.push(k)
+    print(queue[1].key.key, queue.len)
+
+    t: Tagged
+    t.as.f = 0.5
+    print(t.as.f)
+    print(abs(-2.5), abs(-3), min(EV_KEY, 7))     // Lazuli's abs, not C's int-only one
+    bg := RAYWHITE                                  // #define RAYWHITE (Color){ 245, 245, 245, 255 }
+    print(bg.r, bg.a, DARK.g, DARK.a, HALF_UP.x, HALF_UP.y)
+    print(twice(21))                                // static inline in the header
+}

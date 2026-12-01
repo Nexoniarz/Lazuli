@@ -1,0 +1,5 @@
+// expect: 'f' holds no function yet
+fn main() {
+    f: fn(int) -> int
+    print(f(1))
+}

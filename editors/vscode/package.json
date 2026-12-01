@@ -1,0 +1,154 @@
+{
+  "name": "lazuli-lang",
+  "displayName": "Lazuli",
+  "description": "The Lazuli programming language: highlighting, errors as you type, completion, hover, go to definition, and a Run button.",
+  "version": "0.1.0",
+  "publisher": "nexoniarz",
+  "license": "Apache-2.0",
+  "icon": "images/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Nexoniarz/Lazuli"
+  },
+  "homepage": "https://github.com/Nexoniarz/Lazuli",
+  "bugs": {
+    "url": "https://github.com/Nexoniarz/Lazuli/issues"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters",
+    "Snippets"
+  ],
+  "keywords": [
+    "lazuli",
+    "llvm",
+    "compiler",
+    "language"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:lazuli"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "lazuli",
+        "aliases": [
+          "Lazuli",
+          "lazuli"
+        ],
+        "extensions": [
+          ".lzu"
+        ],
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./images/file-light.svg",
+          "dark": "./images/file-dark.svg"
+        }
+      }
+    ],
+    "grammars": [
+      {
+        "language": "lazuli",
+        "scopeName": "source.lazuli",
+        "path": "./syntaxes/lazuli.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "lazuli",
+        "path": "./snippets/lazuli.json"
+      }
+    ],
+    "configuration": {
+      "title": "Lazuli",
+      "properties": {
+        "lazuli.path": {
+          "type": "string",
+          "default": "lazuli",
+          "description": "The lazuli compiler: a command on your PATH, or the full path to lazuli / lazuli.exe."
+        },
+        "lazuli.languageServer": {
+          "type": "boolean",
+          "default": true,
+          "description": "Use `lazuli lsp` for errors as you type, completion, hover and go to definition."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "lazuli.run",
+        "title": "Lazuli: Run This File",
+        "icon": "$(play)"
+      },
+      {
+        "command": "lazuli.build",
+        "title": "Lazuli: Build This File",
+        "icon": "$(tools)"
+      },
+      {
+        "command": "lazuli.restartServer",
+        "title": "Lazuli: Restart Language Server"
+      }
+    ],
+    "menus": {
+      "editor/title/run": [
+        {
+          "command": "lazuli.run",
+          "when": "resourceLangId == lazuli",
+          "group": "navigation"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "lazuli.run",
+          "when": "editorLangId == lazuli"
+        },
+        {
+          "command": "lazuli.build",
+          "when": "editorLangId == lazuli"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "lazuli.run",
+        "key": "ctrl+f5",
+        "mac": "cmd+f5",
+        "when": "editorLangId == lazuli"
+      }
+    ],
+    "problemMatchers": [
+      {
+        "name": "lazuli",
+        "owner": "lazuli",
+        "fileLocation": [
+          "autoDetect",
+          "${workspaceFolder}"
+        ],
+        "pattern": {
+          "regexp": "^(.*?):(\\d+):(\\d+): error: (.*)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "message": 4
+        }
+      }
+    ]
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "scripts": {
+    "test": "node test/grammar.js",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "vscode-textmate": "^9.2.0",
+    "vscode-oniguruma": "^2.0.1",
+    "@vscode/vsce": "^3.2.0"
+  }
+}

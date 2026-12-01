@@ -1,0 +1,17 @@
+// expect: this Shape holds nothing yet
+interface Shape {
+    fn area() -> float
+}
+struct Sq {
+    s: float
+}
+struct Ci {
+    r: float
+}
+fn Ci.area() -> float {
+    return self.r
+}
+fn main() {
+    x: Shape
+    print(x.area())
+}

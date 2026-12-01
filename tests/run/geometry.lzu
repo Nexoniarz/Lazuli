@@ -1,0 +1,23 @@
+import "math.h"
+
+struct Vec {
+    x: float
+    y: float
+}
+
+fn length(v: Vec) -> float {
+    return sqrt(v.x * v.x + v.y * v.y)
+}
+
+fn add(a: Vec, b: Vec) -> Vec {
+    return Vec(a.x + b.x, a.y + b.y)
+}
+
+fn describe(v: Vec) -> str {
+    return "(" + str(v.x) + ", " + str(v.y) + ") of length " + str(length(v))
+}
+
+// a method in a module: callable as v.scaled(2) wherever Vec is used
+fn Vec.scaled(k: float) -> Vec {
+    return Vec(self.x * k, self.y * k)
+}

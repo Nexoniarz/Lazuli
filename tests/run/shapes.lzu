@@ -1,0 +1,10 @@
+import geometry
+
+struct Box {
+    corner: geometry.Vec
+    size: geometry.Vec
+}
+
+fn area(b: Box) -> float {
+    return b.size.x * b.size.y
+}

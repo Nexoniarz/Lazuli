@@ -1,0 +1,1162 @@
+// The Lazuli parser, written in Lazuli: tokens -> ast.Program.
+import lexer
+import ast
+import diag
+
+struct Parser {
+    toks: []lexer.Token
+    i: int
+    depth: int      // inside ( ) and [ ] newlines don't end anything
+    file: int
+    path: str
+    plain: bool      // lazuli index: the error as one line, for the language server
+}
+
+fn fail(p: ptr[Parser], t: lexer.Token, msg: str) {
+    if p.plain {
+        print(p.path + ":" + str(t.line) + ":" + str(t.col) + ": error: " + msg)
+    } else {
+        diag.errorAt(p.path, t.line, t.col, msg, "")
+    }
+    exit(1)
+}
+
+fn cur(p: ptr[Parser]) -> lexer.Token {
+    return p.toks[p.i]
+}
+
+fn curKind(p: ptr[Parser]) -> str {
+    return p.toks[p.i].kind
+}
+
+fn peekKind(p: ptr[Parser], off: int) -> str {
+    k := p.i + off
+    if k >= p.toks.len {
+        k = p.toks.len - 1
+    }
+    return p.toks[k].kind
+}
+
+fn at(p: ptr[Parser], k: str) -> bool {
+    return p.toks[p.i].kind == k
+}
+
+fn next(p: ptr[Parser]) -> lexer.Token {
+    t := p.toks[p.i]
+    p.i += 1
+    return t
+}
+
+fn accept(p: ptr[Parser], k: str) -> bool {
+    if at(p, k) {
+        p.i += 1
+        return true
+    }
+    return false
+}
+
+fn describe(t: lexer.Token) -> str {
+    if t.kind == "ident" {
+        return "'" + t.text + "'"
+    }
+    if t.kind == "eof" {
+        return "end of file"
+    }
+    if t.kind == "int" || t.kind == "float" {
+        return "a number"
+    }
+    if t.kind == "string" {
+        return "a string"
+    }
+    if t.kind == "char" {
+        return "a char"
+    }
+    return "'" + t.kind + "'"
+}
+
+fn expect(p: ptr[Parser], k: str, what: str) -> lexer.Token {
+    if !at(p, k) {
+        fail(p, cur(p), "expected " + what + ", found " + describe(cur(p)))
+    }
+    return next(p)
+}
+
+fn sameLine(p: ptr[Parser]) -> bool {
+    return p.depth > 0 || !p.toks[p.i].nl
+}
+
+fn node(p: ptr[Parser], kind: str) -> ast.Node {
+    t := p.toks[p.i]
+    return ast.Node(kind: kind, line: t.line, col: t.col, file: p.file)
+}
+
+fn isTypeName(n: str) -> bool {
+    names := ["int", "float", "bool", "char", "str", "ptr", "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f32", "f64"]
+    return names.contains(n) || ast.vecType(n).kind.len > 0
+}
+
+// int, str, ptr[T], []T, Name, module.Name, and any of them with ? after: may be missing (null)
+fn parseType(p: ptr[Parser]) -> ast.Type {
+    t := parseBaseType(p)
+    if at(p, "?") && !cur(p).nl {
+        next(p)
+        if at(p, "?") {
+            fail(p, cur(p), "one ? is enough: T? is a T or nothing")
+        }
+        return ast.optOf(t)
+    }
+    return t
+}
+
+fn parseBaseType(p: ptr[Parser]) -> ast.Type {
+    if at(p, "fn") {
+        // fn(int, int) -> bool: a function as a value
+        next(p)
+        expect(p, "(", "'(' (a function type looks like fn(int) -> bool)")
+        out := ast.Type(kind: "fn")
+        out.elem.push(ast.simple("void"))
+        p.depth += 1
+        while !at(p, ")") {
+            if at(p, "mut") {
+                fail(p, cur(p), "a function value can't have mut parameters (yet): it gets copies, like any call")
+            }
+            out.elem.push(parseType(p))
+            if !accept(p, ",") {
+                break
+            }
+        }
+        p.depth -= 1
+        expect(p, ")", "')'")
+        if accept(p, "->") {
+            if !at(p, "!") {
+                out.elem[0] = parseType(p)
+            }
+            if accept(p, "!") {
+                out.name = "!"
+            }
+        }
+        return out
+    }
+    if accept(p, "[") {
+        expect(p, "]", "']' (an array type looks like []int)")
+        return ast.arrayOf(parseType(p))
+    }
+    if !at(p, "ident") {
+        fail(p, cur(p), "unexpected " + describe(cur(p)) + " (expected a type like int, str, []int or a struct name)")
+    }
+    name := next(p).text
+    if name == "map" && at(p, "[") {
+        next(p)
+        k := parseType(p)
+        expect(p, "]", "']' (a map type looks like map[str]int)")
+        return ast.mapOf(k, parseType(p))
+    }
+    if isTypeName(name) {
+        if name == "ptr" && accept(p, "[") {
+            t := ast.ptrTo(parseType(p))
+            expect(p, "]", "']'")
+            return t
+        }
+        if name == "i64" {
+            return ast.simple("int")
+        }
+        if name == "f64" {
+            return ast.simple("float")
+        }
+        vt := ast.vecType(name)
+        if vt.kind.len > 0 {
+            return vt
+        }
+        return ast.simple(name)
+    }
+    t := ast.Type(kind: "named", name: name)
+    if at(p, ".") && peekKind(p, 1) == "ident" {
+        next(p)
+        t.module = name
+        t.name = next(p).text
+    }
+    // Stack[int], Pair[str, int]: the type arguments of a generic struct
+    if at(p, "[") && !cur(p).nl && peekKind(p, 1) != "]" {
+        next(p)
+        while true {
+            t.elem.push(parseType(p))
+            if !accept(p, ",") {
+                break
+            }
+        }
+        expect(p, "]", "']' after the type arguments")
+    }
+    return t
+}
+
+// Stack[int] name: a generic type, then a name on the same line. (a[i] by itself is an index.)
+fn genericDeclAhead(p: ptr[Parser]) -> bool {
+    if !at(p, "ident") || peekKind(p, 1) != "[" || peekKind(p, 2) == "]" {
+        return false
+    }
+    depth := 0
+    i := p.i + 1
+    while i < p.toks.len {
+        k := p.toks[i].kind
+        if k == "[" {
+            depth += 1
+        } else if k == "]" {
+            depth -= 1
+            if depth == 0 {
+                if i + 2 < p.toks.len && p.toks[i + 1].kind == "?" && !p.toks[i + 1].nl {
+                    i += 1                  // Stack[int]? s
+                }
+                return i + 1 < p.toks.len && p.toks[i + 1].kind == "ident" && !p.toks[i + 1].nl
+            }
+        } else if k == "eof" || p.toks[i].nl && depth == 0 {
+            return false
+        }
+        i += 1
+    }
+    return false
+}
+
+// The same, when the name was just taken and the parser stands on the `[`.
+fn genericCallAheadFrom(p: ptr[Parser]) -> bool {
+    p.i -= 1
+    r := genericCallAhead(p)
+    p.i += 1
+    return r
+}
+
+// Is the `[` after this name followed, once it closes, by `(`? Then it is  max[int](...)  and not an index.
+fn genericCallAhead(p: ptr[Parser]) -> bool {
+    if peekKind(p, 1) != "[" || p.toks[p.i + 1].nl || peekKind(p, 2) == "]" {
+        return false
+    }
+    // only what a type can be made of: steps[0](x) and steps[i + 1](x) are an element, called
+    typeTokens := ["ident", "[", "]", ",", ".", "fn", "(", ")", "->", "!"]
+    depth := 0
+    i := p.i + 1
+    while i < p.toks.len {
+        k := p.toks[i].kind
+        if depth > 0 && !typeTokens.contains(k) {
+            return false
+        }
+        if k == "[" {
+            depth += 1
+        } else if k == "]" {
+            depth -= 1
+            if depth == 0 {
+                return i + 1 < p.toks.len && p.toks[i + 1].kind == "(" && !p.toks[i + 1].nl
+            }
+        } else if k == "eof" || p.toks[i].nl {
+            return false
+        }
+        i += 1
+    }
+    return false
+}
+
+fn atDeclaration(p: ptr[Parser]) -> bool {
+    if genericDeclAhead(p) {
+        return true
+    }
+    if at(p, "fn") && peekKind(p, 1) == "(" {
+        return true             // fn(int) -> int f = double
+    }
+    if at(p, "[") {
+        return peekKind(p, 1) == "]"
+    }
+    if !at(p, "ident") {
+        return false
+    }
+    n := peekKind(p, 1)
+    if n == "ident" {
+        return !p.toks[p.i + 1].nl
+    }
+    if n == "?" && peekKind(p, 2) == "?" {
+        return true                 // int?? x: parseType says one ? is enough
+    }
+    if n == "?" && peekKind(p, 2) == "ident" {
+        return !p.toks[p.i + 1].nl && !p.toks[p.i + 2].nl         // int? x
+    }
+    if (cur(p).text == "ptr" || cur(p).text == "map") && n == "[" {
+        return true
+    }
+    if n == "." && peekKind(p, 2) == "ident" && peekKind(p, 3) == "?" {
+        return peekKind(p, 4) == "ident" && !p.toks[p.i + 4].nl     // shapes.Box? b
+    }
+    return n == "." && peekKind(p, 2) == "ident" && peekKind(p, 3) == "ident" && !p.toks[p.i + 3].nl
+}
+
+fn endOfStatement(p: ptr[Parser]) {
+    if at(p, "}") || at(p, "eof") || cur(p).nl {
+        return
+    }
+    fail(p, cur(p), "unexpected " + describe(cur(p)) + " (put each statement on its own line)")
+}
+
+// ---------- top level ----------
+
+fn parseProgram(p: ptr[Parser]) -> ast.Program {
+    prog := ast.Program()
+    while !at(p, "eof") {
+        if at(p, "import") {
+            t := next(p)
+            if at(p, "string") {
+                prog.cwhere.push(p.path + ":" + str(t.line) + ":" + str(t.col))
+                prog.cimports.push(next(p).text)
+            } else {
+                if !at(p, "ident") {
+                    fail(p, t, "expected a module name or a C header after 'import'")
+                }
+                // import ui/button (a folder), import path as p (another name here)
+                key := next(p).text
+                name := key
+                while at(p, "/") && !cur(p).nl {
+                    next(p)
+                    name = expect(p, "ident", "a module name after '/'").text
+                    key = key + "/" + name
+                }
+                if at(p, "ident") && cur(p).text == "as" && !cur(p).nl {
+                    next(p)
+                    name = expect(p, "ident", "the name to use for the module, like  import path as p").text
+                }
+                if prog.imports.contains(name) {
+                    fail(p, t, "the name '" + name + "' is already used by another import (pick one with: import " + key + " as other)")
+                }
+                prog.imports.push(name)
+                prog.modules.push(key)
+            }
+        } else if at(p, "link") {
+            lt := next(p)
+            lib := expect(p, "string", "a library name in quotes, like link \"glfw\"").text
+            ownCode := lib.ends_with(".c") || lib.ends_with(".o") || lib.ends_with(".a") || lib.ends_with(".cpp") || lib.ends_with(".cc") || lib.ends_with(".cxx") || lib.ends_with(".lib") || lib.ends_with("Cargo.toml")      // your own C, C++ or Rust code, next to the .lzu file
+            if !ownCode && (lib.starts_with("lib") || lib.contains(".so") || lib.contains("/")) {
+                fail(p, lt, "write just the library's name: for libglfw.so that's  link \"glfw\"")
+            }
+            prog.links.push(lib)
+        } else if at(p, "struct") {
+            prog.structs.push(parseStruct(p))
+        } else if at(p, "ident") && cur(p).text == "interface" && peekKind(p, 1) == "ident" {
+            prog.ifaces.push(parseInterface(p))
+        } else if at(p, "const") {
+            prog.consts.push(parseConst(p))
+        } else if at(p, "ident") && cur(p).text == "test" && peekKind(p, 1) == "string" {
+            // test "adds up" { ... }: a function lazuli test runs (its name is the text)
+            t := next(p)
+            f := node(p, "fn")
+            f.line = t.line
+            f.col = t.col
+            f.text = next(p).text
+            f.name = "__test_" + str(prog.tests.len)
+            f.ty = ast.simple("void")
+            f.kids.push(parseBlock(p))
+            f.endLine = f.kids[0].endLine
+            prog.tests.push(f.name)
+            prog.fns.push(f)
+        } else if at(p, "enum") {
+            e := parseEnum(p)
+            prog.enums.push(e)
+            if e.flag {
+                prog.structs.push(sumStruct(e))       // an enum with values inside is stored as a struct (see sumStruct)
+            }
+        } else if at(p, "@") {
+            // @cpu("avx2,fma") fn ...: a function that may use these processor features (check with cpu_has first)
+            a := next(p)
+            name := expect(p, "ident", "an attribute name, like @cpu(\"avx2\")").text
+            if name != "cpu" {
+                fail(p, a, "the attribute here is @cpu(\"...\"): the processor features a function may use")
+            }
+            expect(p, "(", "'('")
+            feats := expect(p, "string", "the features in quotes, like @cpu(\"avx2,fma\")").text
+            expect(p, ")", "')'")
+            if !at(p, "fn") && !at(p, "export") {
+                fail(p, cur(p), "@cpu(...) goes right before a function")
+            }
+            f := parseFn(p)
+            f.cpu = feats
+            prog.fns.push(f)
+        } else {
+            prog.fns.push(parseFn(p))
+        }
+    }
+    return prog
+}
+
+// const WIDTH = 640     const GRAVITY: f32 = 9.8     const TITLE = "Game"
+fn parseConst(p: ptr[Parser]) -> ast.Node {
+    c := node(p, "const")
+    expect(p, "const", "'const'")
+    if at(p, "ident") && peekKind(p, 1) == ":" {
+        // const GRAVITY: f32 = 9.8
+        t := next(p)
+        c.name = t.text
+        c.line = t.line
+        c.col = t.col
+        next(p)
+        c.ty = parseType(p)
+        c.flag = true
+    } else {
+        if !(at(p, "ident") && peekKind(p, 1) == "=") {
+            start := cur(p)
+            ty := parseType(p)
+            name := expect(p, "ident", "the constant's name, like  const WIDTH = 640").text
+            fail(p, start, "write the name first:  const " + name + ": " + ast.show(ty) + " = ...")
+        }
+        t := expect(p, "ident", "the constant's name, like  const WIDTH = 640")
+        c.name = t.text
+        c.line = t.line
+        c.col = t.col
+    }
+    expect(p, "=", "'=' and its value, like  const WIDTH = 640")
+    c.kids.push(parseExpr(p))
+    endOfStatement(p)
+    return c
+}
+
+// enum Color { Red, Green, Blue }      enum Status { Ok = 200, NotFound = 404 }
+// The variants are numbered from 0 (or from the last number given) and are written Color.Red.
+// A variant can hold values:  enum Shape { Circle(float), Rect(float, float), Point }  (e.flag is then true).
+fn parseEnum(p: ptr[Parser]) -> ast.Node {
+    e := node(p, "enum")
+    expect(p, "enum", "'enum'")
+    e.name = expect(p, "ident", "an enum name").text
+    expect(p, "{", "'{'")
+    while !at(p, "}") {
+        if at(p, "eof") {
+            fail(p, cur(p), "an enum is never closed (missing '}')")
+        }
+        v := node(p, "variant")
+        v.name = expect(p, "ident", "a variant name, like Red").text
+        if accept(p, "(") {
+            e.flag = true
+            while !at(p, ")") {
+                f := node(p, "field")
+                f.ty = parseType(p)
+                v.kids.push(f)
+                if !accept(p, ",") {
+                    break
+                }
+            }
+            expect(p, ")", "')' after the values of the variant")
+            if v.kids.len == 0 {
+                fail(p, cur(p), "the variant " + v.name + " has empty () : write just " + v.name + " if it holds nothing")
+            }
+        }
+        if accept(p, "=") {
+            if e.flag {
+                fail(p, cur(p), "a variant can't have both values inside and a number")
+            }
+            sign := ""
+            if accept(p, "-") {
+                sign = "-"
+            }
+            v.text = sign + expect(p, "int", "a whole number, like  Ok = 200").text
+        }
+        e.kids.push(v)
+        if !accept(p, ",") {
+            endOfStatement(p)
+        }
+    }
+    next(p)
+    if e.kids.len == 0 {
+        fail(p, cur(p), "the enum " + e.name + " has no variants")
+    }
+    if e.flag {
+        for v in e.kids {
+            if v.text.len > 0 {
+                fail(p, cur(p), "an enum whose variants hold values can't number them (" + v.name + " = " + v.text + ")")
+            }
+        }
+    }
+    return e
+}
+
+// An enum whose variants hold values is a struct underneath: a `tag` (which variant it is) and, one after the other,
+// the values of every variant (Rect's are Rect_0, Rect_1). Only the tag's variant has values; the rest stay
+// empty. It's simple and it makes copying, dropping and methods the struct's own.
+fn sumStruct(e: ast.Node) -> ast.Node {
+    s := ast.Node(kind: "struct", name: e.name, line: e.line, col: e.col, file: e.file)
+    tag := ast.Node(kind: "field", name: "tag", line: e.line, col: e.col, file: e.file)
+    tag.ty = ast.simple("int")
+    s.kids.push(tag)
+    for v in e.kids {
+        for j in 0..v.kids.len {
+            f := ast.Node(kind: "field", name: v.name + "_" + str(j), line: v.line, col: v.col, file: v.file)
+            f.ty = v.kids[j].ty
+            s.kids.push(f)
+        }
+    }
+    return s
+}
+
+// match value {  A, B -> ...   C -> ...   else -> ... }
+// As a statement the arms are statements or { blocks }; as an expression they are expressions.
+fn parseMatch(p: ptr[Parser], asExpr: bool) -> ast.Node {
+    m := node(p, "match")
+    m.flag = asExpr
+    expect(p, "match", "'match'")
+    m.kids.push(parseExpr(p))
+    expect(p, "{", "'{'")
+    saved := p.depth
+    p.depth = 0
+    while !at(p, "}") {
+        if at(p, "eof") {
+            fail(p, cur(p), "a match is never closed (missing '}')")
+        }
+        arm := node(p, "arm")
+        pats := node(p, "patterns")
+        if accept(p, "else") {
+            arm.flag = true
+        } else {
+            while true {
+                pats.kids.push(parseExpr(p))
+                if !accept(p, ",") {
+                    break
+                }
+            }
+        }
+        arm.kids.push(pats)
+        expect(p, "->", "'->' after the value to match, like   Red -> print(\"red\")")
+        if at(p, "{") && !asExpr {
+            arm.kids.push(parseBlock(p))
+        } else if asExpr {
+            arm.kids.push(parseExpr(p))
+        } else {
+            arm.kids.push(parseStatement(p))
+        }
+        m.kids.push(arm)
+        if !accept(p, ",") {
+            endOfStatement(p)
+        }
+    }
+    p.depth = saved
+    next(p)
+    if m.kids.len == 1 {
+        fail(p, cur(p), "a match needs at least one arm")
+    }
+    return m
+}
+
+// [T, U]
+fn parseTParams(p: ptr[Parser]) -> []str {
+    names: []str
+    expect(p, "[", "'['")
+    while true {
+        names.push(expect(p, "ident", "a type parameter name, like T").text)
+        if !accept(p, ",") {
+            break
+        }
+    }
+    expect(p, "]", "']' after the type parameters")
+    return names
+}
+
+// interface Shape { fn area() -> float }: what a type must be able to do. Any struct or enum with these methods is one.
+fn parseInterface(p: ptr[Parser]) -> ast.Node {
+    s := node(p, "interface")
+    next(p)
+    s.name = expect(p, "ident", "an interface name").text
+    expect(p, "{", "'{'")
+    while !at(p, "}") {
+        if at(p, "eof") {
+            fail(p, cur(p), "an interface is never closed (missing '}')")
+        }
+        if !at(p, "fn") {
+            fail(p, cur(p), "unexpected " + describe(cur(p)) + " (an interface lists methods, one per line: fn area() -> float)")
+        }
+        m := node(p, "fn")
+        next(p)
+        m.name = expect(p, "ident", "a method name").text
+        expect(p, "(", "'('")
+        p.depth += 1
+        while !at(p, ")") {
+            if at(p, "mut") {
+                fail(p, cur(p), "an interface's methods can't take mut parameters (yet)")
+            }
+            prm := node(p, "param")
+            parseParam(p, addr(prm))
+            m.kids.push(prm)
+            if !accept(p, ",") {
+                break
+            }
+        }
+        p.depth -= 1
+        expect(p, ")", "')'")
+        m.ty = ast.simple("void")
+        if accept(p, "->") {
+            if !at(p, "!") {
+                m.ty = parseType(p)
+            }
+            m.fallible = accept(p, "!")
+        }
+        if at(p, "{") {
+            fail(p, cur(p), "an interface only names its methods; their code goes in each struct's own  fn Type." + m.name + "(...) { ... }")
+        }
+        s.kids.push(m)
+    }
+    next(p)
+    return s
+}
+
+// One parameter's name and type: `a: int` (the old order, `int a`, gets told how to write it).
+fn parseParam(p: ptr[Parser], prm: ptr[ast.Node]) {
+    if at(p, "ident") && peekKind(p, 1) == ":" {
+        prm.name = next(p).text
+        next(p)
+        prm.ty = parseType(p)
+        return
+    }
+    start := cur(p)
+    t := parseType(p)
+    if at(p, "ident") {
+        fail(p, start, "write the name first:  " + cur(p).text + ": " + ast.show(t))
+    }
+    fail(p, start, "a parameter needs a name and a type, like  count: int")
+}
+
+fn parseStruct(p: ptr[Parser]) -> ast.Node {
+    s := node(p, "struct")
+    expect(p, "struct", "'struct'")
+    s.name = expect(p, "ident", "a struct name").text
+    if at(p, "[") {
+        s.tparams = parseTParams(p)
+    }
+    expect(p, "{", "'{'")
+    while !at(p, "}") {
+        if at(p, "eof") {
+            fail(p, cur(p), "a struct is never closed (missing '}')")
+        }
+        f := node(p, "field")
+        if at(p, "ident") && peekKind(p, 1) == ":" {
+            f.name = next(p).text
+            next(p)
+            f.ty = parseType(p)
+        } else {
+            if !atDeclaration(p) {
+                fail(p, cur(p), "unexpected " + describe(cur(p)) + " (a field looks like: x: int)")
+            }
+            start := cur(p)
+            t := parseType(p)
+            name := expect(p, "ident", "a field name").text
+            fail(p, start, "write the name first:  " + name + ": " + ast.show(t))
+        }
+        if accept(p, "=") {
+            f.kids.push(parseExpr(p))
+        }
+        s.kids.push(f)
+        endOfStatement(p)
+    }
+    next(p)
+    return s
+}
+
+fn parseFn(p: ptr[Parser]) -> ast.Node {
+    f := node(p, "fn")
+    f.exported = accept(p, "export")
+    if at(p, "ident") && isTypeName(cur(p).text) {
+        fail(p, cur(p), "functions start with 'fn', like: fn add(a: int, b: int) -> int { ... }")
+    }
+    expect(p, "fn", "'fn', 'struct', 'enum', 'const' or 'import'")
+    f.name = expect(p, "ident", "a function name").text
+    if at(p, "[") {
+        f.tparams = parseTParams(p)         // fn max[T](...)   or the struct's, in  fn Stack[T].push(...)
+    }
+    if accept(p, ".") {
+        f.recv = f.name
+        f.name = expect(p, "ident", "a method name").text
+    }
+    expect(p, "(", "'('")
+    p.depth += 1
+    if !at(p, ")") {
+        while true {
+            prm := node(p, "param")
+            prm.mutable = accept(p, "mut")
+            parseParam(p, addr(prm))
+            f.kids.push(prm)
+            if !accept(p, ",") {
+                break
+            }
+        }
+    }
+    p.depth -= 1
+    expect(p, ")", "')'")
+    f.ty = ast.simple("void")
+    if accept(p, "->") {
+        if !at(p, "!") {
+            f.ty = parseType(p)
+        }
+        f.fallible = accept(p, "!")
+        if !f.fallible && f.ty.kind == "void" {
+            fail(p, cur(p), "unexpected " + describe(cur(p)) + " (after '->' comes a type, or ! for a function that can fail)")
+        }
+    }
+    f.kids.push(parseBlock(p))
+    f.endLine = f.kids[f.kids.len - 1].endLine
+    return f
+}
+
+// ---------- statements ----------
+
+fn parseBlock(p: ptr[Parser]) -> ast.Node {
+    blk := node(p, "block")
+    expect(p, "{", "'{'")
+    saved := p.depth
+    p.depth = 0
+    while !at(p, "}") {
+        if at(p, "eof") {
+            fail(p, cur(p), "a '{' is never closed (missing '}')")
+        }
+        blk.kids.push(parseStatement(p))
+        endOfStatement(p)
+    }
+    p.depth = saved
+    blk.endLine = cur(p).line
+    next(p)
+    return blk
+}
+
+fn parseStatement(p: ptr[Parser]) -> ast.Node {
+    k := curKind(p)
+    if k == "if" {
+        return parseIf(p)
+    }
+    if k == "while" {
+        s := node(p, "while")
+        next(p)
+        s.kids.push(parseExpr(p))
+        s.kids.push(parseBlock(p))
+        return s
+    }
+    if k == "for" {
+        s := node(p, "for")
+        next(p)
+        s.name = expect(p, "ident", "a loop variable name").text
+        if accept(p, ",") {
+            s.text = expect(p, "ident", "a second loop variable name").text
+        }
+        expect(p, "in", "'in'")
+        s.kids.push(parseExpr(p))
+        if accept(p, "..") {
+            if s.text.len > 0 {
+                fail(p, cur(p), "a range of numbers has one loop variable: for i in 0..n")
+            }
+            s.kids.push(parseExpr(p))
+        } else {
+            s.kind = "each"
+        }
+        s.kids.push(parseBlock(p))
+        return s
+    }
+    if k == "match" {
+        return parseMatch(p, false)
+    }
+    if k == "return" {
+        s := node(p, "return")
+        next(p)
+        if !at(p, "}") && !cur(p).nl {
+            s.kids.push(parseExpr(p))
+        }
+        return s
+    }
+    if k == "break" || k == "continue" {
+        s := node(p, k)
+        next(p)
+        return s
+    }
+    if k == "{" {
+        return parseBlock(p)
+    }
+    if k == "defer" {
+        s := node(p, "defer")
+        next(p)
+        if at(p, "defer") {
+            fail(p, cur(p), "defer inside defer is not allowed")
+        }
+        s.kids.push(parseStatement(p))
+        return s
+    }
+    if k == "fn" && peekKind(p, 1) != "(" {
+        fail(p, cur(p), "a function can't be made inside another one (put it outside, or make it a value:  name := fn(int x) -> int { ... })")
+    }
+    if k == "struct" || k == "import" || k == "link" {
+        fail(p, cur(p), "'" + k + "' goes at the top level of the file, outside any function")
+    }
+
+    if at(p, "ident") && peekKind(p, 1) == ":" {
+        // x: i32 = 5     names: []str     head: ptr[Node] = null
+        s := node(p, "decl")
+        s.flag = true
+        s.name = next(p).text
+        next(p)
+        s.ty = parseType(p)
+        if accept(p, "=") {
+            s.kids.push(parseExpr(p))
+        }
+        return s
+    }
+    if atDeclaration(p) {
+        // int x = 5: the old order, type first
+        start := cur(p)
+        t := parseType(p)
+        name := expect(p, "ident", "a variable name").text
+        value := ""
+        if at(p, "=") {
+            value = " = ..."
+        }
+        fail(p, start, "write the name first:  " + name + ": " + ast.show(t) + value + "   (or  " + name + " := ...  when the type is clear)")
+    }
+    if at(p, "ident") && peekKind(p, 1) == ":=" {
+        s := node(p, "decl")
+        s.name = next(p).text
+        next(p)
+        s.kids.push(parseExpr(p))
+        return s
+    }
+
+    start := cur(p)
+    e := parseExpr(p)
+    ops := ["=", "+=", "-=", "*=", "/=", "%="]
+    if ops.contains(curKind(p)) && sameLine(p) {
+        derefs := e.kind == "call" && e.name == "deref" && e.kids.len == 1      // deref(p) = x: what p points to
+        if e.kind != "var" && e.kind != "member" && e.kind != "index" && !derefs {
+            fail(p, start, "only a variable, a field, an element or deref(p) can be assigned to")
+        }
+        s := ast.Node(kind: "assign", line: start.line, col: start.col, file: p.file)
+        s.name = next(p).kind
+        s.kids.push(e)
+        s.kids.push(parseExpr(p))
+        return s
+    }
+    if e.kind != "call" && e.kind != "method" && e.kind != "try" && e.kind != "or" {
+        fail(p, start, "this value is computed but never used")
+    }
+    s := ast.Node(kind: "expr", line: start.line, col: start.col, file: p.file)
+    s.kids.push(e)
+    return s
+}
+
+fn parseIf(p: ptr[Parser]) -> ast.Node {
+    s := node(p, "if")
+    expect(p, "if", "'if'")
+    if at(p, "ident") && peekKind(p, 1) == ":=" {
+        // if p := find(name) { ... }: only when there is a value, which p then is
+        s.name = next(p).text
+        next(p)
+        s.flag = true
+    }
+    s.kids.push(parseExpr(p))
+    s.kids.push(parseBlock(p))
+    if accept(p, "else") {
+        if at(p, "if") {
+            s.kids.push(parseIf(p))
+        } else {
+            s.kids.push(parseBlock(p))
+        }
+    }
+    return s
+}
+
+// ---------- expressions ----------
+
+// if as a value:  x := if a > b { a } else { b }   (each branch is one value; the else is needed)
+fn parseIfValue(p: ptr[Parser]) -> ast.Node {
+    e := node(p, "ifvalue")
+    expect(p, "if", "'if'")
+    e.kids.push(parseExpr(p))
+    e.kids.push(branchValue(p))
+    if !accept(p, "else") {
+        fail(p, cur(p), "an if that gives a value needs an else: if c { a } else { b }")
+    }
+    if at(p, "if") {
+        e.kids.push(parseIfValue(p))
+    } else {
+        e.kids.push(branchValue(p))
+    }
+    return e
+}
+
+fn branchValue(p: ptr[Parser]) -> ast.Node {
+    expect(p, "{", "'{'")
+    saved := p.depth
+    p.depth = 1
+    v := parseExpr(p)
+    p.depth = saved
+    expect(p, "}", "'}' (a branch of an if that gives a value holds just that value)")
+    return v
+}
+
+fn binaryLevel(op: str) -> int {
+    if op == "||" {
+        return 1
+    }
+    if op == "&&" {
+        return 2
+    }
+    if op == "==" || op == "!=" || op == "<" || op == "<=" || op == ">" || op == ">=" {
+        return 3
+    }
+    if op == "+" || op == "-" || op == "|" || op == "^" {
+        return 4
+    }
+    if op == "*" || op == "/" || op == "%" || op == "<<" || op == ">>" || op == "&" {
+        return 5
+    }
+    return 0
+}
+
+// f(x) or fallback  /  f(x) or { ... }: the lowest precedence, right to left
+fn parseExpr(p: ptr[Parser]) -> ast.Node {
+    l := parseBinary(p, 1)
+    if !sameLine(p) || !at(p, "or") {
+        return l
+    }
+    e := node(p, "or")
+    next(p)
+    e.kids.push(l)
+    if at(p, "{") {
+        e.flag = true
+        e.kids.push(parseBlock(p))
+    } else {
+        e.kids.push(parseExpr(p))
+    }
+    return e
+}
+
+// precedence climbing; all binary operators are left-associative
+fn parseBinary(p: ptr[Parser], level: int) -> ast.Node {
+    if level > 5 {
+        return parseUnary(p)
+    }
+    left := parseBinary(p, level + 1)
+    while sameLine(p) && binaryLevel(curKind(p)) == level {
+        e := node(p, "binary")
+        e.name = next(p).kind
+        e.kids.push(left)
+        e.kids.push(parseBinary(p, level + 1))
+        left = e
+    }
+    return left
+}
+
+fn parseUnary(p: ptr[Parser]) -> ast.Node {
+    if at(p, "try") {
+        e := node(p, "try")
+        next(p)
+        e.kids.push(parsePostfix(p))
+        return e
+    }
+    if at(p, "-") || at(p, "!") || at(p, "~") {
+        e := node(p, "unary")
+        e.name = next(p).kind
+        e.kids.push(parseUnary(p))
+        return e
+    }
+    return parsePostfix(p)
+}
+
+fn parseArgs(p: ptr[Parser], call: ptr[ast.Node]) {
+    expect(p, "(", "'('")
+    p.depth += 1
+    if !at(p, ")") {
+        while !at(p, ")") {
+            name := ""
+            if at(p, "ident") && peekKind(p, 1) == ":" {
+                name = next(p).text
+                next(p)
+            }
+            call.names.push(name)
+            if at(p, "mut") {
+                // f(mut x): x is given to a mut parameter, which changes it
+                m := node(p, "mut")
+                next(p)
+                m.kids.push(parseExpr(p))
+                call.kids.push(m)
+            } else {
+                call.kids.push(parseExpr(p))
+            }
+            if !accept(p, ",") {
+                break
+            }
+        }
+    }
+    p.depth -= 1
+    expect(p, ")", "')'")
+}
+
+fn parsePostfix(p: ptr[Parser]) -> ast.Node {
+    e := parsePrimary(p)
+    while sameLine(p) {
+        if at(p, ".") {
+            m := node(p, "member")
+            next(p)
+            m.name = expect(p, "ident", "a name after '.'").text
+            m.kids.push(e)
+            if at(p, "(") && !cur(p).nl {
+                m.kind = "method"
+                parseArgs(p, addr(m))
+            }
+            e = m
+        } else if at(p, "(") && !cur(p).nl {
+            // make_adder(10)(1), steps[0](x): a call of whatever function value comes before
+            cv := node(p, "callv")
+            cv.kids.push(e)
+            parseArgs(p, addr(cv))
+            e = cv
+        } else if at(p, "[") {
+            ix := node(p, "index")
+            next(p)
+            p.depth += 1
+            ix.kids.push(e)
+            ix.kids.push(parseExpr(p))
+            p.depth -= 1
+            expect(p, "]", "']'")
+            e = ix
+        } else {
+            return e
+        }
+    }
+    return e
+}
+
+// fn(int a, int b) -> int { return a + b }: a function written where it is used. The parameters may leave out
+// their types (fn(a, b) { ... }) where the type that is wanted says them, like an argument of sort_by.
+fn parseLambda(p: ptr[Parser]) -> ast.Node {
+    e := node(p, "lambda")
+    expect(p, "fn", "'fn'")
+    expect(p, "(", "'('")
+    p.depth += 1
+    while !at(p, ")") {
+        prm := node(p, "param")
+        if at(p, "mut") {
+            fail(p, cur(p), "a function value can't have mut parameters (yet): it gets copies, like any call")
+        }
+        if at(p, "ident") && (peekKind(p, 1) == "," || peekKind(p, 1) == ")") {
+            prm.name = next(p).text             // its type comes from where the function goes
+        } else {
+            parseParam(p, addr(prm))
+        }
+        e.kids.push(prm)
+        if !accept(p, ",") {
+            break
+        }
+    }
+    p.depth -= 1
+    expect(p, ")", "')'")
+    if accept(p, "->") {
+        e.flag = true                           // the result is written out
+        e.ty = ast.simple("void")
+        if !at(p, "!") {
+            e.ty = parseType(p)
+        }
+        e.fallible = accept(p, "!")
+    }
+    if !at(p, "{") {
+        fail(p, cur(p), "unexpected " + describe(cur(p)) + " (a function value's body comes next, in { })")
+    }
+    body := parseBlock(p)
+    e.endLine = body.endLine
+    e.kids.push(body)
+    return e
+}
+
+fn parsePrimary(p: ptr[Parser]) -> ast.Node {
+    t := cur(p)
+    if t.kind == "fn" && peekKind(p, 1) == "(" {
+        return parseLambda(p)
+    }
+    e := node(p, "")
+    k := t.kind
+    if k == "int" || k == "float" || k == "char" {
+        next(p)
+        e.kind = k
+        e.text = t.text
+        return e
+    }
+    if k == "string" {
+        next(p)
+        e.kind = "str"
+        e.text = t.text
+        return e
+    }
+    if k == "true" || k == "false" {
+        next(p)
+        e.kind = "bool"
+        e.text = k
+        return e
+    }
+    if k == "null" {
+        next(p)
+        e.kind = "null"
+        return e
+    }
+    if k == "(" {
+        next(p)
+        p.depth += 1
+        inner := parseExpr(p)
+        p.depth -= 1
+        expect(p, ")", "')'")
+        return inner
+    }
+    if k == "match" {
+        return parseMatch(p, true)
+    }
+    if k == "if" {
+        return parseIfValue(p)
+    }
+    if k == "[" {
+        next(p)
+        e.kind = "array"
+        p.depth += 1
+        if at(p, ":") && peekKind(p, 1) == "]" {       // [:], an empty map
+            next(p)
+            e.kind = "map"
+        }
+        while !at(p, "]") {
+            e.kids.push(parseExpr(p))
+            if e.kids.len == 1 && at(p, ":") {          // ["a": 1, ...]
+                e.kind = "map"
+            }
+            if e.kind == "map" {
+                expect(p, ":", "':' (a map entry looks like \"key\": value)")
+                e.kids.push(parseExpr(p))
+            }
+            if !accept(p, ",") {
+                break
+            }
+        }
+        p.depth -= 1
+        expect(p, "]", "']'")
+        return e
+    }
+    if k == "ident" {
+        next(p)
+        e.name = t.text
+        if at(p, "[") && p.toks[p.i - 1].kind == "ident" && genericCallAheadFrom(p) {
+            // max[int](3, 4), Stack[int]()
+            next(p)
+            e.ty = ast.Type(kind: "targs")
+            while true {
+                e.ty.elem.push(parseType(p))
+                if !accept(p, ",") {
+                    break
+                }
+            }
+            expect(p, "]", "']' after the type arguments")
+            e.kind = "call"
+            parseArgs(p, addr(e))
+            return e
+        }
+        if at(p, "(") && !cur(p).nl {
+            e.kind = "call"
+            parseArgs(p, addr(e))
+            return e
+        }
+        e.kind = "var"
+        return e
+    }
+    fail(p, t, "unexpected " + describe(t) + " (expected a value)")
+    return e
+}
+
+fn parse(toks: []lexer.Token, file: int, path: str, plain: bool) -> ast.Program {
+    parser := Parser(toks: toks, i: 0, depth: 0, file: file, path: path, plain: plain)
+    return parseProgram(addr(parser))
+}

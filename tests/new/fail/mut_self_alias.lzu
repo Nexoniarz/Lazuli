@@ -1,0 +1,9 @@
+// expect: is what Bag.take is called on
+struct Bag {
+    items: []int
+}
+fn Bag.take(mut from: []int) { self.items.push(from.pop()) }
+fn main() {
+    b := Bag(items: [1])
+    b.take(mut b.items)
+}

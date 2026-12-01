@@ -1,0 +1,258 @@
+{
+  "main": {
+    "prefix": "main",
+    "body": [
+      "fn main() {",
+      "\t$0",
+      "}"
+    ],
+    "description": "The program's start"
+  },
+  "main with arguments": {
+    "prefix": "mainargs",
+    "body": [
+      "fn main(args: []str) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "main that gets the command-line arguments"
+  },
+  "function": {
+    "prefix": "fn",
+    "body": [
+      "fn ${1:name}(${2}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A function"
+  },
+  "function with result": {
+    "prefix": "fnr",
+    "body": [
+      "fn ${1:name}(${2}) -> ${3:int} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A function that returns a value"
+  },
+  "struct": {
+    "prefix": "struct",
+    "body": [
+      "struct ${1:Name} {",
+      "\t${2:field}: ${3:int}",
+      "}"
+    ],
+    "description": "A struct"
+  },
+  "if": {
+    "prefix": "if",
+    "body": [
+      "if ${1:condition} {",
+      "\t$0",
+      "}"
+    ]
+  },
+  "if else": {
+    "prefix": "ife",
+    "body": [
+      "if ${1:condition} {",
+      "\t$2",
+      "} else {",
+      "\t$0",
+      "}"
+    ]
+  },
+  "for range": {
+    "prefix": "for",
+    "body": [
+      "for ${1:i} in ${2:0}..${3:n} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Count from start to end-1"
+  },
+  "for each": {
+    "prefix": "foreach",
+    "body": [
+      "for ${1:item} in ${2:list} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Every element of an array or str"
+  },
+  "while": {
+    "prefix": "while",
+    "body": [
+      "while ${1:condition} {",
+      "\t$0",
+      "}"
+    ]
+  },
+  "print": {
+    "prefix": "print",
+    "body": [
+      "print(${1})"
+    ]
+  },
+  "input": {
+    "prefix": "input",
+    "body": [
+      "${1:answer} := input(\"${2:Question? }\")"
+    ]
+  },
+  "import C header": {
+    "prefix": "importc",
+    "body": [
+      "import \"${1:stdio.h}\""
+    ]
+  },
+  "defer": {
+    "prefix": "defer",
+    "body": [
+      "defer ${1}"
+    ],
+    "description": "Run this when the block ends"
+  },
+  "method": {
+    "prefix": "method",
+    "body": [
+      "fn ${1:Type}.${2:name}(${3}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A method: self is the struct it is called on"
+  },
+  "fallible function": {
+    "prefix": "fnf",
+    "body": [
+      "fn ${1:name}(${2}) -> ${3:int}! {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A function that can fail: return error(\"...\")"
+  },
+  "map": {
+    "prefix": "map",
+    "body": [
+      "${1:name}: map[${2:str}]${3:int}"
+    ],
+    "description": "An empty map"
+  },
+  "or block": {
+    "prefix": "orb",
+    "body": [
+      "or {",
+      "\t${1:print(err)}",
+      "\t${2:return}",
+      "}"
+    ],
+    "description": "Handle a failure: err is the message"
+  },
+  "for key, value": {
+    "prefix": "forkv",
+    "body": [
+      "for ${1:key}, ${2:value} in ${3:map} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Every key and value of a map (or index and element of an array)"
+  },
+  "enum": {
+    "prefix": "enum",
+    "body": [
+      "enum ${1:Name} {",
+      "\t${2:First},",
+      "\t${3:Second}",
+      "}"
+    ],
+    "description": "An enum: a type with a few named values"
+  },
+  "match": {
+    "prefix": "match",
+    "body": [
+      "match ${1:value} {",
+      "\t${2:pattern} -> $0",
+      "\telse -> ",
+      "}"
+    ],
+    "description": "match: pick what to do from a value"
+  },
+  "generic function": {
+    "prefix": "fng",
+    "body": [
+      "fn ${1:name}[${2:T}](${3:x: T}) -> ${2:T} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A function that works for any type"
+  },
+  "generic struct": {
+    "prefix": "structg",
+    "body": [
+      "struct ${1:Name}[${2:T}] {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A struct that holds any type"
+  },
+  "function value": {
+    "prefix": "fnv",
+    "body": [
+      "${1:name} := fn(${2:x: int}) -> ${3:int} {",
+      "\treturn $0",
+      "}"
+    ],
+    "description": "A function as a value: it can be stored, passed and called later (it keeps copies of the variables it uses)"
+  },
+  "sort_by": {
+    "prefix": "sortby",
+    "body": [
+      "${1:list}.sort_by(fn(a, b) { return a.${2:age} < b.${2:age} })"
+    ],
+    "description": "Sort a list by your own rule"
+  },
+  "mut parameter function": {
+    "prefix": "fnm",
+    "body": [
+      "fn ${1:name}(mut ${2:list}: ${3:[]int}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A function that changes the caller's variable: call it with  name(mut x)"
+  },
+  "asm": {
+    "prefix": "asm",
+    "body": [
+      "asm(\"${1:add} {${2:x}}, {${3:y}}\", mut ${2:x}, ${3:y})"
+    ],
+    "description": "Processor instructions inside Lazuli (Intel syntax on x86)"
+  },
+  "interface": {
+    "prefix": "interface",
+    "body": [
+      "interface ${1:Shape} {",
+      "\tfn ${2:area}() -> ${3:float}",
+      "}"
+    ],
+    "description": "What a type can do: any struct or enum with these methods is one"
+  },
+  "if value": {
+    "prefix": "ifv",
+    "body": [
+      "if ${1:v} := ${2:maybe} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Use a T? only when it holds a value"
+  },
+  "optional result": {
+    "prefix": "fno",
+    "body": [
+      "fn ${1:find}(${2:name: str}) -> ${3:Person}? {",
+      "\t$0",
+      "\treturn null",
+      "}"
+    ],
+    "description": "A function that may find nothing (T?)"
+  }
+}

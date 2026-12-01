@@ -1,0 +1,6 @@
+// expect: can't use '+' on i32 and u32
+fn main() {
+    a: i32 = 1
+    b: u32 = 2
+    print(a + b)
+}

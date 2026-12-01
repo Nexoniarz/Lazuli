@@ -1,0 +1,7 @@
+// expect: must be fn(int) -> int, but this is fn(str) -> int
+fn apply(f: fn(int) -> int) -> int {
+    return f(1)
+}
+fn main() {
+    print(apply(fn(s: str) -> int { return s.len }))
+}

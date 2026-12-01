@@ -1,0 +1,6 @@
+new/unused.lzu:3:5: warning: 'spare' is never used
+   |
+ 3 |     spare := 3
+   |     ^^^^^
+   = help: remove it, or call it _spare if that's on purpose
+3

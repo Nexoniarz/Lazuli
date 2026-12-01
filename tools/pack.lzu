@@ -1,0 +1,54 @@
+// lazuli run tools/pack.lzu src/embedded.lzu runtime/lazuli_rt.c
+// Writes a Lazuli module that holds the given files as text, so the compiler can carry its runtime and standard library
+// inside itself (bootstrap/build.sh runs this; tests/run.sh checks the result is up to date).
+
+fn literal(text: str) -> str {
+    parts: []str = ["\""]
+    for c in text {
+        if c == '\\' {
+            parts.push("\\\\")
+        } else if c == '"' {
+            parts.push("\\\"")
+        } else if c == '\n' {
+            parts.push("\\n")
+        } else if c == '\t' {
+            parts.push("\\t")
+        } else if c == '\r' {
+            parts.push("\\r")
+        } else {
+            parts.push(str(c))
+        }
+    }
+    parts.push("\"")
+    return parts.join("")
+}
+
+fn main(args: []str) -> int {
+    if args.len < 3 {
+        print("usage: pack out.lzu file...")
+        return 1
+    }
+    out: []str = [
+        "// The runtime and the standard library, as text. Made by tools/pack.lzu: don't edit it, run bootstrap/build.sh.",
+        "// Used when the compiler can't find runtime/ next to itself.",
+        "",
+        "fn names() -> []str {",
+        "    list: []str",
+    ]
+    for i in 2..args.len {
+        out.push("    list.push(" + literal(args[i]) + ")")
+    }
+    out.push("    return list")
+    out.push("}")
+    out.push("")
+    out.push("fn texts() -> []str {")
+    out.push("    list: []str")
+    for i in 2..args.len {
+        out.push("    list.push(" + literal(read_file(args[i])) + ")")
+    }
+    out.push("    return list")
+    out.push("}")
+    out.push("")
+    write_file(args[1], out.join("\n"))
+    return 0
+}

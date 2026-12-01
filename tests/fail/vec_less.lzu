@@ -1,0 +1,7 @@
+// expect: use .all() or .any()
+fn main() {
+    a := f32x4(1.0)
+    if a < a {
+        print("no")
+    }
+}
