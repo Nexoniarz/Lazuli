@@ -32,7 +32,7 @@ const code = [
   'fn dot(f32x8 a, i8x32 b) {',
   '@cpu("avx2") fn k(boolx8 m) { select(m, a, b) }',
   'fn grow(mut []int list, fn(int) -> bool keep) { asm("nop") }',
-  '    f := fn(int x) -> int { return x * 2 }',
+  '    f := fn(x: int) -> int { return x * 2 }',
   'interface Shape { fn area() -> float }',
 ];
 const expect = [  // [line, token text, scope that must be present]

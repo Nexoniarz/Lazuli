@@ -6882,7 +6882,7 @@ fn cppCall(g: ptr[Gen], at: ast.Node, key: str, shown: str, args: []ast.Node, se
 
 // ---------- functions as values ----------
 //   fn(int) -> int        a type: { ptr function, ptr environment }
-//   fn(int x) -> int { return x * 2 }      a function written where it is used; it takes copies of the variables
+//   fn(x: int) -> int { return x * 2 }      a function written where it is used; it takes copies of the variables
 //                                           around it that it uses (its environment), read-only inside it
 //   double                a named function as a value (through a small wrapper that skips the environment)
 // Every function value is called the same way: function(environment, arguments...).

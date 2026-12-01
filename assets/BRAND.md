@@ -8,16 +8,17 @@
 
 ## Logo
 
-The mark is a brilliant-cut stone seen from the side: a flat top (the table), small star facets, and a deeper lower
-half, lit from the top left, with three small gold dots (the gold in real lapis lazuli). The wordmark is **Lazuli** in a bold sans-serif, set to the right of the mark. Don't recolor, rotate,
-stretch, outline or shade the mark.
+The mark is a hexagon with rounded corners, split into three blues as if lit from the top left, with a white **L**
+and one gold dot (the gold in real lapis lazuli). It's simple on purpose: it should still read at 16 pixels. The
+wordmark is **Lazuli** in a bold sans-serif, set to the right of the mark. Don't recolor, rotate, stretch, outline or
+shade the mark.
 
 | File | Use |
 |---|---|
 | `logo.svg` / `logo.png` | mark + name, for light backgrounds |
 | `logo-dark.svg` / `logo-dark.png` | mark + name, for dark backgrounds |
 | `logo-mark.svg` | the mark alone |
-| `icon.svg`, `icon.png`, `icon-256.png`, `favicon-64.png` | app icon / avatar / favicon |
+| `icon.svg`, `icon.png`, `icon-256.png`, `favicon-64.png` | app icon / avatar / favicon (the mark, on a transparent background) |
 | `social-preview.svg` / `social-preview.png` | GitHub social preview (1280×640) |
 
 `python3 assets/make_logo.py --png` draws every file above (the PNGs need `rsvg-convert`), and the VS Code file icons.
@@ -27,10 +28,10 @@ stretch, outline or shade the mark.
 | Name | Hex | Use |
 |---|---|---|
 | Lazuli Blue | `#2A55C8` | the main color |
-| Light | `#4F7BE7` / `#86A8F6` / `#A9C1FA` | lit faces, links, accents |
-| Deep | `#1E3F9F` / `#142B76` | shaded faces |
-| Gold | `#F0C23B` | the flecks only |
-| Ink | `#121831` | text on light, dark backgrounds, the app icon |
+| Light | `#6E95EE` | the lit face, links, accents |
+| Deep | `#173584` | the shaded face |
+| Gold | `#F0C23B` | the dot only |
+| Ink | `#121831` | text on light, dark backgrounds |
 | Cloud | `#EEF2FF` | text on dark, light backgrounds |
 
 ---
@@ -41,8 +42,8 @@ stretch, outline or shade the mark.
 
 **Hasło:** *Programowanie niskopoziomowe nie musi wyglądać niskopoziomowo.*
 
-**Znak** to oszlifowany kamień widziany z boku: sześć płaskich ścian w czterech odcieniach niebieskiego i dwie małe
-złote kropki (złoto, które ma prawdziwy lazuryt). Szlif jest brylantowy: płaski wierzch, małe fasety i głębszy dół,
-oświetlone z lewej góry. Obok niego nazwa **Lazuli** grubym bezszeryfowym krojem. Znaku nie
-przebarwiamy, nie obracamy, nie rozciągamy i nie dodajemy mu obrysu ani cienia. Pliki i kolory są w tabelach wyżej;
+**Znak** to sześciokąt z zaokrąglonymi rogami, podzielony na trzy odcienie niebieskiego (światło pada z lewej góry), z
+białym **L** i jedną złotą kropką (złoto, które ma prawdziwy lazuryt). Jest celowo prosty, żeby był czytelny nawet w
+rozmiarze 16 pikseli. Obok niego stoi nazwa **Lazuli** pisana grubym bezszeryfowym krojem. Znaku nie przebarwiamy, nie
+obracamy, nie rozciągamy i nie dodajemy mu obrysu ani cienia. Pliki i kolory są w tabelach wyżej;
 wszystkie rysuje `python3 assets/make_logo.py --png`.
