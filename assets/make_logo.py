@@ -68,8 +68,8 @@ def svg(w, h, body, bg=None, radius=0, defs=""):
 
 
 def logo(text_color):
-    return svg(330, 84, mark(0, 4, 1.18) + "\n  " +
-               f'<text x="88" y="60" font-family="{FONT}" font-weight="700" font-size="50" '
+    return svg(231, 70, mark(0, -3, 1.18) + "\n  " +
+               f'<text x="88" y="53" font-family="{FONT}" font-weight="700" font-size="50" '
                f'letter-spacing="-0.5" fill="{text_color}">Lazuli</text>')
 
 
@@ -133,8 +133,8 @@ PNGS = [  # (svg, png, width)
     ("icon.svg", "icon.png", 512),
     ("icon.svg", "icon-256.png", 256),
     ("icon.svg", "favicon-64.png", 64),
-    ("logo.svg", "logo.png", 1020),
-    ("logo-dark.svg", "logo-dark.png", 1020),
+    ("logo.svg", "logo.png", 924),
+    ("logo-dark.svg", "logo-dark.png", 924),
     ("social-preview.svg", "social-preview.png", 1280),
 ]
 
